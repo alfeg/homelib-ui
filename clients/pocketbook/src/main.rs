@@ -10,6 +10,7 @@ mod config;
 mod download;
 mod launcher_icon;
 mod ui;
+mod update;
 
 use std::{
     cell::RefCell,
@@ -90,6 +91,8 @@ struct App {
     stack: Vec<Screen<Action>>,
     layout: Option<Layout<Action>>,
     last_query: String,
+    /// The once-per-session update check has run.
+    update_checked: bool,
 }
 
 fn main() {
@@ -108,7 +111,49 @@ fn main() {
 
 impl App {
     fn new() -> Self {
-        App { cfg: config::load(), painter: None, client: None, stack: Vec::new(), layout: None, last_query: String::new() }
+        App {
+            cfg: config::load(),
+            painter: None,
+            client: None,
+            stack: Vec::new(),
+            layout: None,
+            last_query: String::new(),
+            update_checked: false,
+        }
+    }
+
+    /// Once per session, after the first request that reached the server (so the tunnel is
+    /// up and no Wi-Fi prompt is involved): fetch the manifest and stage a newer version.
+    /// Failures only go to the log; the reader keeps working with the current version.
+    fn maybe_update(&mut self) {
+        if self.update_checked || self.client.is_none() {
+            return;
+        }
+        self.update_checked = true;
+        let dir = config::app_dir();
+        if update::staged(&dir) {
+            return;
+        }
+        let client = self.client.as_ref().expect("checked above");
+        let manifest = match update::fetch_manifest(client) {
+            Ok(Some(m)) if update::is_newer(&m.version, update::CURRENT) => m,
+            Ok(_) => return,
+            Err(e) => return eprintln!("update check: {e}"),
+        };
+        if let Some(p) = self.painter.as_mut() {
+            p.progress("HomeLib", &format!("Загружается обновление {}…", manifest.version), 0.0);
+        }
+        let result = update::stage(client, &manifest, &dir);
+        self.render(true);
+        match result {
+            Ok(()) => message(
+                bindings::ICON_INFORMATION,
+                "Обновление HomeLib",
+                &format!("Версия {} загружена. Закройте и снова откройте HomeLib, чтобы установить.", manifest.version),
+                8000,
+            ),
+            Err(e) => eprintln!("update {}: {e}", manifest.version),
+        }
     }
 
     fn handle(&mut self, event: Event) -> Option<()> {
@@ -256,8 +301,12 @@ impl App {
                 }
                 self.stack.push(screen);
                 self.render(true);
+                self.maybe_update();
             }
-            Ok(None) => self.render(false),
+            Ok(None) => {
+                self.render(false);
+                self.maybe_update();
+            }
             Err(e) => {
                 self.render(false);
                 message(bindings::ICON_ERROR, "HomeLib", &e, 6000);
@@ -287,6 +336,9 @@ impl App {
                 t.relays.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(", ")
             ))),
             Err(e) => s.blocks.push(Block::Note(e.clone())),
+        }
+        if update::staged(&config::app_dir()) {
+            s.blocks.push(Block::Note("Обновление загружено: закройте и снова откройте HomeLib.".into()));
         }
         s
     }
@@ -406,6 +458,17 @@ fn build_screen(client: &Client, action: &Action) -> std::io::Result<Screen<Acti
                 None => "неизвестно".into(),
             };
             s.blocks.push(Block::Fact { label: "Маршрут".into(), value: route });
+            s.blocks.push(Block::Caption("Приложение".into()));
+            let available = match update::fetch_manifest(client) {
+                Ok(Some(m)) if update::is_newer(&m.version, update::CURRENT) => format!("доступна {}", m.version),
+                Ok(Some(_)) => "последняя".into(),
+                Ok(None) => "сервер не публикует обновления".into(),
+                Err(e) => format!("не удалось проверить: {e}"),
+            };
+            s.blocks.push(Block::Fact { label: "Версия".into(), value: format!("{} ({available})", update::CURRENT) });
+            if update::staged(&config::app_dir()) {
+                s.blocks.push(Block::Note("Обновление загружено: закройте и снова откройте HomeLib.".into()));
+            }
             s
         }
         Action::Search { q, page } => {

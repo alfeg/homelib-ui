@@ -24,6 +24,19 @@ Works on PocketBook readers with the **B288** chip (32-bit ARM, glibc 2.23+), e.
 On the first start the app installs its icon (a house with books); it shows after the
 reader rescans its apps, or after a reboot.
 
+## Updates
+
+From 0.2.0 the app updates itself through the server it already talks to. Once per
+session, after the first request reaches the server, it reads `/pocketbook/version.json`
+(published next to the server's web UI). A newer version is downloaded as `homelib.bin.new`
+(and `homelib.app.new`), each file checked against its size and SHA-256, and the app says so.
+**Close and reopen HomeLib** to install: the launcher swaps the files in, keeps the old
+binary as `homelib.bin.old`, and puts it back if the new one fails within 15 s.
+*Проверить подключение* shows the installed version and whether a newer one is available.
+
+Publishing: put `homelib.bin`, `launcher.sh` and a `version.json` (`{"version", "files":
+[{"name", "path", "size", "sha256"}]}`) in the server's `wwwroot/pocketbook/`.
+
 ## Use
 
 - **Найти…** or *Поиск* (top right), or the Menu key — search by title, author or series.
