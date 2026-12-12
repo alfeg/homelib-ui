@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <NuGetAudit>false</NuGetAudit>
-    <SpaRoot>..\MyHomeLib.Ui\</SpaRoot>
+    <SpaRoot>..\..\web\MyHomeLib.Ui\</SpaRoot>
     <BuildClientApp Condition="'$(BuildClientApp)' == ''">false</BuildClientApp>
     <BuildClientApp Condition="'$(Configuration)' == 'Release'">true</BuildClientApp>
   </PropertyGroup>
@@ -23,7 +23,7 @@
   </ItemGroup>
 
   <!-- Genre labels are shared with the SPA. Linked rather than copied so the codes have
-       one home in the repo; the Dockerfile must therefore also copy MyHomeLib.Ui/src/assets. -->
+       one home in the repo; the Dockerfile must therefore also copy web/MyHomeLib.Ui/src/assets. -->
   <ItemGroup>
     <Content Include="$(SpaRoot)src\assets\genres.ru.json;$(SpaRoot)src\assets\genres.en.json"
              Link="Resources\Genres\%(Filename)%(Extension)"

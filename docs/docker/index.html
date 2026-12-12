@@ -81,7 +81,7 @@
     <h2>Быстрый старт</h2>
     <p>Исходники не нужны — достаточно одного compose-файла, образ приложения скачается из GitHub Container Registry:</p>
     <pre><code>mkdir homelib &amp;&amp; cd homelib
-curl -fsSLO https://raw.githubusercontent.com/alfeg/homelib-ui/master/docker-compose.minimal.yml
+curl -fsSLO https://raw.githubusercontent.com/alfeg/homelib-ui/master/deploy/docker-compose.minimal.yml
 
 LIBRARY_MAGNET_URI='magnet:?xt=urn:btih:...' \
   docker compose -f docker-compose.minimal.yml up -d</code></pre>
@@ -129,8 +129,8 @@ docker compose -f docker-compose.minimal.yml up -d</code></pre>
     <p>Индекс и данные TorrServe лежат в томах <code>meili_data</code> и <code>torrserve_data</code> и переживают пересборку.</p>
 
     <h2>Полный вариант</h2>
-    <p><code>docker-compose.yml</code> из репозитория — то же самое плюс ключ Meilisearch, ограничения памяти, healthcheck и тонкая настройка .NET. Настраивается через <code>.env</code> (образец — <code>.env.example</code>). Тоже берёт готовый образ; собрать из исходников:</p>
-    <pre><code>git clone https://github.com/alfeg/homelib-ui.git &amp;&amp; cd homelib-ui
+    <p><code>deploy/docker-compose.yml</code> из репозитория — то же самое плюс ключ Meilisearch, ограничения памяти, healthcheck и тонкая настройка .NET. Настраивается через <code>.env</code> (образец — <code>.env.example</code>). Тоже берёт готовый образ; собрать из исходников:</p>
+    <pre><code>git clone https://github.com/alfeg/homelib-ui.git &amp;&amp; cd homelib-ui/deploy
 GIT_SHA=$(git rev-parse HEAD) docker compose up -d --build</code></pre>
 
     <h2>Если что-то не так</h2>
@@ -157,7 +157,7 @@ GIT_SHA=$(git rev-parse HEAD) docker compose up -d --build</code></pre>
     <h3>Quick start</h3>
     <p>No source checkout needed — one compose file, and the app image is pulled from GitHub Container Registry:</p>
     <pre><code>mkdir homelib &amp;&amp; cd homelib
-curl -fsSLO https://raw.githubusercontent.com/alfeg/homelib-ui/master/docker-compose.minimal.yml
+curl -fsSLO https://raw.githubusercontent.com/alfeg/homelib-ui/master/deploy/docker-compose.minimal.yml
 
 LIBRARY_MAGNET_URI='magnet:?xt=urn:btih:...' \
   docker compose -f docker-compose.minimal.yml up -d</code></pre>
@@ -180,8 +180,8 @@ docker compose -f docker-compose.minimal.yml up -d</code></pre>
     <p>The index and TorrServe state live in the <code>meili_data</code> and <code>torrserve_data</code> volumes and survive a rebuild. <code>down -v</code> deletes them to start from scratch.</p>
 
     <h3>Full setup</h3>
-    <p><code>docker-compose.yml</code> adds a Meilisearch key, memory caps, a healthcheck and .NET tuning, configured through <code>.env</code> (see <code>.env.example</code>). It pulls the same image; to build from source:</p>
-    <pre><code>git clone https://github.com/alfeg/homelib-ui.git &amp;&amp; cd homelib-ui
+    <p><code>deploy/docker-compose.yml</code> adds a Meilisearch key, memory caps, a healthcheck and .NET tuning, configured through <code>.env</code> (see <code>.env.example</code>). It pulls the same image; to build from source:</p>
+    <pre><code>git clone https://github.com/alfeg/homelib-ui.git &amp;&amp; cd homelib-ui/deploy
 GIT_SHA=$(git rev-parse HEAD) docker compose up -d --build</code></pre>
 </section>
 

@@ -68,7 +68,7 @@ TCP port 3340 must be open on the VPS.
 
 ### 2. Gate (next to the HomeLib server)
 
-Add to the server's `.env` (see `.env.example`):
+Add to the server's `deploy/.env` (see `deploy/.env.example`), then run the commands below from `deploy/`:
 
 ```bash
 HOMELIB_GATE_SECRET=...                      # docker run --rm ghcr.io/alfeg/homelib-gate keygen

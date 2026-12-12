@@ -14,12 +14,12 @@
     "repository": {
         "type": "git",
         "url": "git+https://github.com/alfeg/homelib-ui.git",
-        "directory": "inpx-parser"
+        "directory": "web/inpx-parser"
     },
     "bugs": {
         "url": "https://github.com/alfeg/homelib-ui/issues"
     },
-    "homepage": "https://github.com/alfeg/homelib-ui/tree/main/inpx-parser#readme",
+    "homepage": "https://github.com/alfeg/homelib-ui/tree/master/web/inpx-parser#readme",
     "type": "module",
     "main": "./dist/index.cjs",
     "module": "./dist/index.js",

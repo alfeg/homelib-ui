@@ -1,6 +1,6 @@
 name: Gate image
 
-# Publishes ghcr.io/<owner>/homelib-gate, the iroh gate docker-compose.yml runs under the
+# Publishes ghcr.io/<owner>/homelib-gate, the iroh gate deploy/docker-compose.yml runs under the
 # `iroh` profile.
 #   master  → :latest and :sha-<short>
 #   v1.2.3  → :1.2.3 and :1.2
