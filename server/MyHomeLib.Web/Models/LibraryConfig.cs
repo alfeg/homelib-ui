@@ -11,8 +11,11 @@ public class LibraryConfig
     public string? MagnetUri { get; set; }
 
     /// <summary>
-    /// Optional path to a local .inpx file. When set, indexing reads it directly and
-    /// TorrServe is not contacted at startup. Intended for development.
+    /// Optional path to an alternative .inpx, used instead of the one in the torrent — for
+    /// example a corrected copy whose rows match what the archives really hold. Indexing and
+    /// the SPA's <c>/api/library/inpx</c> both read it; books are still fetched through
+    /// <see cref="MagnetUri"/>. Without a magnet it doubles as a TorrServe-free dev setup.
+    /// If the file is missing and a magnet is set, the torrent's own INPX is used instead.
     /// </summary>
     public string? InpxPath { get; set; }
 

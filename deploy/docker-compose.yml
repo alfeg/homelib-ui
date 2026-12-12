@@ -1,3 +1,7 @@
+# Run from the repo root: docker compose -f deploy/docker-compose.yml up -d
+# Paths below (build contexts, ./inpx, .env) resolve relative to this deploy/ folder.
+name: homelib-ui
+
 services:
   torrserve:
     image: ghcr.io/yourok/torrserver:latest
@@ -31,7 +35,8 @@ services:
     # The published image by default; `docker compose up --build` builds from source instead.
     image: ghcr.io/alfeg/homelib-ui:${HOMELIB_TAG:-latest}
     build:
-      context: .
+      context: ..
+      dockerfile: server/Dockerfile
       args:
         GIT_SHA: ${GIT_SHA:-}
     restart: unless-stopped
@@ -40,12 +45,17 @@ services:
         condition: service_healthy
     ports:
       - "5080:8080"
+    volumes:
+      - ${LIBRARY_INPX_DIR:-./inpx}:/inpx:ro
     environment:
       Torrent__TorrServeUrl: http://torrserve:8090
 
       # The library this instance serves. Required — clients cannot supply a magnet.
       Library__MagnetUri: ${LIBRARY_MAGNET_URI:?set LIBRARY_MAGNET_URI in .env}
       Library__Title: ${LIBRARY_TITLE:-MyHomeLib}
+      # Optional alternative INPX (e.g. a corrected copy), read from the ./inpx mount below.
+      # Books still come from the torrent. Empty = use the INPX inside the torrent.
+      Library__InpxPath: ${LIBRARY_INPX_FILE:+/inpx/${LIBRARY_INPX_FILE}}
 
       Meili__Url: http://meilisearch:7700
       Meili__MasterKey: ${MEILI_MASTER_KEY:-homelib-local-dev-master-key}
@@ -63,7 +73,7 @@ services:
   iroh-gate:
     profiles: ["iroh"]
     image: ghcr.io/alfeg/homelib-gate:${HOMELIB_TAG:-latest}
-    build: ./tunnel
+    build: ../tunnel
     restart: unless-stopped
     depends_on:
       - myhomelib

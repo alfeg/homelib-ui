@@ -58,7 +58,7 @@ MyHomeLib **не скачивает весь торрент**. Вместо эт
 
 ```bash
 git clone <репозиторий>
-cd homelib-ui
+cd homelib-ui/deploy
 cp .env.example .env
 ```
 
@@ -74,7 +74,7 @@ MEILI_MASTER_KEY=не-менее-16-байт
 docker compose up -d
 ```
 
-`docker-compose.yml` поднимает три сервиса:
+`deploy/docker-compose.yml` поднимает три сервиса:
 - **torrserve** — TorrServe, вся работа с BitTorrent
 - **meilisearch** — поисковый движок, данные в томе `meili_data`
 - **myhomelib** — веб-приложение на порту `5080`
@@ -83,7 +83,7 @@ docker compose up -d
 
 Пошаговая инструкция: [docs/docker](https://alfeg.github.io/homelib-ui/docker/).
 
-Минимальный вариант — `docker-compose.minimal.yml`: те же три сервиса, готовый образ `ghcr.io/alfeg/homelib-ui` (клонировать репозиторий не нужно), наружу открыт только порт `5080`, Meilisearch без ключа:
+Минимальный вариант — `deploy/docker-compose.minimal.yml`: те же три сервиса, готовый образ `ghcr.io/alfeg/homelib-ui` (клонировать репозиторий не нужно), наружу открыт только порт `5080`, Meilisearch без ключа:
 
 ```bash
 LIBRARY_MAGNET_URI='magnet:?xt=urn:btih:...' docker compose -f docker-compose.minimal.yml up -d
@@ -103,7 +103,29 @@ LIBRARY_MAGNET_URI='magnet:?xt=urn:btih:...' docker compose -f docker-compose.mi
 
 ### Изменение настроек
 
-Правьте `.env` или переменные окружения в `docker-compose.yml`. Разделитель вложенных ключей — двойное подчёркивание (`__`).
+Правьте `.env` или переменные окружения в `deploy/docker-compose.yml`. Разделитель вложенных ключей — двойное подчёркивание (`__`).
+
+### Альтернативный INPX
+
+INPX внутри торрента иногда расходится с архивами: строка описывает одну книгу, а в zip лежит другая. Можно подложить исправленный INPX — каталог и поиск строятся по нему, а книги по-прежнему качаются из торрента:
+
+```bash
+mkdir -p inpx && cp flibusta_fb2_local.fixed.inpx inpx/
+```
+
+```ini
+LIBRARY_INPX_FILE=flibusta_fb2_local.fixed.inpx
+```
+
+Папка `./inpx` (или `LIBRARY_INPX_DIR`) монтируется в контейнер только для чтения. Если файла нет, сервер пишет предупреждение и берёт INPX из торрента. Переиндексируются только изменившиеся архивы.
+
+Исправленный INPX делает `tools/inpx_audit.py` на машине с локальной копией библиотеки:
+
+```bash
+python3 tools/inpx_audit.py /путь/к/fb2.Flibusta.Net --fix fixed.inpx --add-orphans
+```
+
+Скрипт сверяет каждую строку INPX с архивами (наличие, размер, название книги), обновляет устаревшие размеры, пересобирает строки, указывающие не на ту книгу, из FB2 и с `--add-orphans` добавляет файлы, которых в INPX нет. `--md5` дополнительно проверяет архивы по `.md5`-списку раздачи.
 
 ---
 
@@ -117,7 +139,7 @@ LIBRARY_MAGNET_URI='magnet:?xt=urn:btih:...' docker compose -f docker-compose.mi
 - **Meilisearch** — проще всего поднять из compose:
 
   ```bash
-  docker compose up -d meilisearch
+  docker compose -f deploy/docker-compose.yml up -d meilisearch
   ```
 
   Он слушает `http://127.0.0.1:7701`. Ключ должен быть не короче 16 байт, иначе Meilisearch не стартует в режиме production.
@@ -127,14 +149,14 @@ LIBRARY_MAGNET_URI='magnet:?xt=urn:btih:...' docker compose -f docker-compose.mi
 Сначала пакет-парсер, потом SPA — `MyHomeLib.Ui` подключает `inpx-parser` как локальную зависимость и без собранного `dist` не соберётся:
 
 ```bash
-cd inpx-parser && npm ci && npm run build
+cd web/inpx-parser && npm ci && npm run build
 cd ../MyHomeLib.Ui && npm ci && npm run build
 ```
 
 ### Запуск бэкенда
 
 ```bash
-dotnet run --project MyHomeLib.Web
+dotnet run --project server/MyHomeLib.Web
 ```
 
 Магнет-ссылка и адреса сервисов задаются переменными окружения:
@@ -159,8 +181,8 @@ Library__InpxPath="D:\books\flibusta_fb2_local.inpx"
 Индекс можно построить без запуска веб-сервера — удобно для cron или шага деплоя:
 
 ```bash
-dotnet run --project MyHomeLib.Web -- index           # или: dotnet MyHomeLib.Web.dll index
-dotnet run --project MyHomeLib.Web -- index --force   # перестроить, даже если ничего не изменилось
+dotnet run --project server/MyHomeLib.Web -- index           # или: dotnet MyHomeLib.Web.dll index
+dotnet run --project server/MyHomeLib.Web -- index --force   # перестроить, даже если ничего не изменилось
 ```
 
 | Код выхода | Значение |
@@ -172,7 +194,7 @@ dotnet run --project MyHomeLib.Web -- index --force   # перестроить, 
 ### Полная сборка вместе с SPA
 
 ```bash
-dotnet publish MyHomeLib.Web -c Release -o ./publish
+dotnet publish server/MyHomeLib.Web -c Release -o ./publish
 ```
 
 Цель `BuildClientUi` сама соберёт SPA и положит её в `wwwroot`. Чтобы этого не делать, добавьте `-p:BuildClientApp=false`.
@@ -180,7 +202,7 @@ dotnet publish MyHomeLib.Web -c Release -o ./publish
 ### Разработка фронтенда с hot-reload
 
 ```bash
-cd MyHomeLib.Ui
+cd web/MyHomeLib.Ui
 npm run dev
 ```
 
@@ -193,7 +215,7 @@ npm run dev
 | Ключ | Обязательно | По умолчанию | Описание |
 |------|-------------|--------------|----------|
 | `MagnetUri` | Да | — | Магнет-ссылка библиотеки. Без неё книги не скачиваются |
-| `InpxPath` | Нет | — | Локальный `.inpx`: индексация без обращения к TorrServe (для разработки) |
+| `InpxPath` | Нет | — | Альтернативный `.inpx` вместо того, что в торренте: по нему строятся индекс и `/api/library/inpx`, книги качаются из торрента. Нет файла — используется INPX из торрента. Без `MagnetUri` — режим разработки без TorrServe |
 | `Title` | Нет | `MyHomeLib` | Название коллекции, если его нет в самом INPX |
 | `ForceReindex` | Нет | `false` | Переиндексировать при старте, даже если ничего не изменилось |
 | `IncludeDeleted` | Нет | `true` | Индексировать книги, помеченные в INPX как удалённые. Флаг означает «снято с сайта», а не «нет в торренте» — файл почти всегда на месте |
@@ -306,30 +328,36 @@ TorrServe загружает только те фрагменты торрент
 ## Структура проекта
 
 ```
-MyHomeLibServer.slnx
+server/                  # .NET-бэкенд (MyHomeLibServer.slnx, Dockerfile)
 ├── MyHomeLib.Library/   # Модель книги, парсер INPX, отпечаток коллекции (.NET)
-├── MyHomeLib.Web/       # ASP.NET Core: индексация, поиск, OPDS, /m, загрузки
+└── MyHomeLib.Web/       # ASP.NET Core: индексация, поиск, OPDS, /m, загрузки
+web/
 ├── MyHomeLib.Ui/        # Vue 3 + TypeScript + Vite SPA
 └── inpx-parser/         # npm-пакет: парсер INPX для браузера (используется SPA)
+deploy/                  # docker-compose.yml, docker-compose.minimal.yml, .env.example
+clients/pocketbook/      # Приложение для PocketBook
+tunnel/                  # iroh-туннель: gate, relay, клиент
+tools/                   # Вспомогательные скрипты
+docs/                    # GitHub Pages: автономная SPA и страница про Docker
 ```
 
 ### Ключевые файлы
 
 | Файл | Назначение |
 |------|-----------|
-| `MyHomeLib.Library/InpReader.cs` | Разбор строк `.inp`: разделитель `\x04`, UTF-8/CP1251, устойчив к битым полям |
-| `MyHomeLib.Library/BookUid.cs` | Стабильный идентификатор книги. Id из INPX не уникальны |
-| `MyHomeLib.Library/InpxSignature.cs` | Отпечаток коллекции: решает, нужна ли переиндексация |
-| `MyHomeLib.Web/Services/Search/LibraryIndexerService.cs` | Загрузка INPX в Meilisearch при старте |
-| `MyHomeLib.Web/Services/Search/LibrarySearchService.cs` | Единственный путь запросов для API, OPDS и `/m` |
-| `MyHomeLib.Web/LibraryCli.cs` | Команда `index`: индексация без веб-сервера |
-| `MyHomeLib.Web/Services/TorrServe/TorrServeThrottle.cs` | Ограничение и очередь одновременных скачиваний |
-| `MyHomeLib.Web/Services/HttpRangeStream.cs` | Seekable Stream поверх HTTP Range |
-| `MyHomeLib.Web/Controllers/OpdsController.cs` | OPDS 1.2 каталог |
-| `MyHomeLib.Web/Views/Thin/` | Страницы `/m` без JavaScript |
-| `MyHomeLib.Ui/src/workers/searchIndex.worker.ts` | MiniSearch в Web Worker (путь SPA) |
-| `Dockerfile` | Многоэтапная сборка (.NET 10 + Node.js → ASP.NET runtime, порт 8080) |
-| `docker-compose.yml` | TorrServe + Meilisearch + MyHomeLib |
+| `server/MyHomeLib.Library/InpReader.cs` | Разбор строк `.inp`: разделитель `\x04`, UTF-8/CP1251, устойчив к битым полям |
+| `server/MyHomeLib.Library/BookUid.cs` | Стабильный идентификатор книги. Id из INPX не уникальны |
+| `server/MyHomeLib.Library/InpxSignature.cs` | Отпечаток коллекции: решает, нужна ли переиндексация |
+| `server/MyHomeLib.Web/Services/Search/LibraryIndexerService.cs` | Загрузка INPX в Meilisearch при старте |
+| `server/MyHomeLib.Web/Services/Search/LibrarySearchService.cs` | Единственный путь запросов для API, OPDS и `/m` |
+| `server/MyHomeLib.Web/LibraryCli.cs` | Команда `index`: индексация без веб-сервера |
+| `server/MyHomeLib.Web/Services/TorrServe/TorrServeThrottle.cs` | Ограничение и очередь одновременных скачиваний |
+| `server/MyHomeLib.Web/Services/HttpRangeStream.cs` | Seekable Stream поверх HTTP Range |
+| `server/MyHomeLib.Web/Controllers/OpdsController.cs` | OPDS 1.2 каталог |
+| `server/MyHomeLib.Web/Views/Thin/` | Страницы `/m` без JavaScript |
+| `web/MyHomeLib.Ui/src/workers/searchIndex.worker.ts` | MiniSearch в Web Worker (путь SPA) |
+| `server/Dockerfile` | Многоэтапная сборка (.NET 10 + Node.js → ASP.NET runtime, порт 8080) |
+| `deploy/docker-compose.yml` | TorrServe + Meilisearch + MyHomeLib |
 
 ---
 
@@ -415,7 +443,7 @@ On the library connection screen expand **⚙ API Server** and enter your instan
 
 ```bash
 git clone <repo>
-cd homelib-ui
+cd homelib-ui/deploy
 cp .env.example .env
 ```
 
@@ -431,7 +459,7 @@ MEILI_MASTER_KEY=at-least-16-bytes
 docker compose up -d
 ```
 
-`docker-compose.yml` starts three services:
+`deploy/docker-compose.yml` starts three services:
 - **torrserve** — TorrServe, which does all the BitTorrent work
 - **meilisearch** — the search engine, with data in the `meili_data` volume
 - **myhomelib** — the web app on port `5080`
@@ -440,7 +468,7 @@ Open [http://localhost:5080](http://localhost:5080).
 
 Step-by-step guide: [docs/docker](https://alfeg.github.io/homelib-ui/docker/#en).
 
-For the smallest setup use `docker-compose.minimal.yml`: the same three services, the published `ghcr.io/alfeg/homelib-ui` image (no clone needed), only port `5080` exposed, Meilisearch without a key:
+For the smallest setup use `deploy/docker-compose.minimal.yml`: the same three services, the published `ghcr.io/alfeg/homelib-ui` image (no clone needed), only port `5080` exposed, Meilisearch without a key:
 
 ```bash
 LIBRARY_MAGNET_URI='magnet:?xt=urn:btih:...' docker compose -f docker-compose.minimal.yml up -d
@@ -460,7 +488,29 @@ Bot protection: `/robots.txt` disallows `/download/` and `/api/`, crawlers on `/
 
 ### Customising settings
 
-Edit `.env`, or the environment variables in `docker-compose.yml`. Nested config keys use a double underscore (`__`) as the separator.
+Edit `.env`, or the environment variables in `deploy/docker-compose.yml`. Nested config keys use a double underscore (`__`) as the separator.
+
+### Alternative INPX
+
+The INPX inside the torrent sometimes disagrees with the archives: a row describes one book while the zip holds another. You can supply a corrected INPX — the catalogue and search are built from it, while books are still downloaded from the torrent:
+
+```bash
+mkdir -p inpx && cp flibusta_fb2_local.fixed.inpx inpx/
+```
+
+```ini
+LIBRARY_INPX_FILE=flibusta_fb2_local.fixed.inpx
+```
+
+`./inpx` (or `LIBRARY_INPX_DIR`) is mounted read-only into the container. If the file is missing, the server logs a warning and uses the torrent's INPX. Only the archives that changed are reindexed.
+
+`tools/inpx_audit.py` produces the corrected INPX on a machine that holds a local copy of the library:
+
+```bash
+python3 tools/inpx_audit.py /path/to/fb2.Flibusta.Net --fix fixed.inpx --add-orphans
+```
+
+It checks every INPX row against the archives (presence, size, book title), updates stale sizes, rebuilds rows that point at the wrong book from the FB2 itself, and with `--add-orphans` adds files the INPX does not list. `--md5` also verifies the archives against the torrent's `.md5` list.
 
 ---
 
@@ -474,7 +524,7 @@ Edit `.env`, or the environment variables in `docker-compose.yml`. Nested config
 - **Meilisearch** — easiest from compose:
 
   ```bash
-  docker compose up -d meilisearch
+  docker compose -f deploy/docker-compose.yml up -d meilisearch
   ```
 
   It listens on `http://127.0.0.1:7701`. The master key must be at least 16 bytes or Meilisearch refuses to start in production mode.
@@ -484,14 +534,14 @@ Edit `.env`, or the environment variables in `docker-compose.yml`. Nested config
 Parser package first, then the SPA: `MyHomeLib.Ui` consumes `inpx-parser` as a local dependency and will not build without its `dist`.
 
 ```bash
-cd inpx-parser && npm ci && npm run build
+cd web/inpx-parser && npm ci && npm run build
 cd ../MyHomeLib.Ui && npm ci && npm run build
 ```
 
 ### Run the backend
 
 ```bash
-dotnet run --project MyHomeLib.Web
+dotnet run --project server/MyHomeLib.Web
 ```
 
 The magnet URI and service addresses come from environment variables:
@@ -516,8 +566,8 @@ Library__InpxPath="D:\books\flibusta_fb2_local.inpx"
 The index can be built without starting the web server — handy for cron or a deploy step:
 
 ```bash
-dotnet run --project MyHomeLib.Web -- index           # or: dotnet MyHomeLib.Web.dll index
-dotnet run --project MyHomeLib.Web -- index --force   # rebuild even when nothing changed
+dotnet run --project server/MyHomeLib.Web -- index           # or: dotnet MyHomeLib.Web.dll index
+dotnet run --project server/MyHomeLib.Web -- index --force   # rebuild even when nothing changed
 ```
 
 | Exit code | Meaning |
@@ -529,7 +579,7 @@ dotnet run --project MyHomeLib.Web -- index --force   # rebuild even when nothin
 ### Full build including the SPA
 
 ```bash
-dotnet publish MyHomeLib.Web -c Release -o ./publish
+dotnet publish server/MyHomeLib.Web -c Release -o ./publish
 ```
 
 The `BuildClientUi` target builds the SPA and copies it into `wwwroot`. Pass `-p:BuildClientApp=false` to skip it.
@@ -537,7 +587,7 @@ The `BuildClientUi` target builds the SPA and copies it into `wwwroot`. Pass `-p
 ### Frontend development with hot-reload
 
 ```bash
-cd MyHomeLib.Ui
+cd web/MyHomeLib.Ui
 npm run dev
 ```
 
@@ -550,7 +600,7 @@ npm run dev
 | Key | Required | Default | Description |
 |-----|----------|---------|-------------|
 | `MagnetUri` | Yes | — | Magnet URI of the library. Without it books cannot be downloaded |
-| `InpxPath` | No | — | Local `.inpx` to index without contacting TorrServe (development) |
+| `InpxPath` | No | — | Alternative `.inpx` used instead of the torrent's: the index and `/api/library/inpx` are built from it, books still come from the torrent. Missing file → the torrent's INPX is used. Without `MagnetUri` it is a TorrServe-free dev setup |
 | `Title` | No | `MyHomeLib` | Collection name, used when the INPX does not carry one |
 | `ForceReindex` | No | `false` | Rebuild on startup even when nothing changed |
 | `IncludeDeleted` | No | `true` | Index books the INPX flags as deleted. The flag means "withdrawn from the website", not "missing from the torrent" — the file is almost always there |
@@ -639,30 +689,36 @@ Nothing is stored on the server. TorrServe fetches only the torrent pieces that 
 ## Project structure
 
 ```
-MyHomeLibServer.slnx
+server/                  # .NET backend (MyHomeLibServer.slnx, Dockerfile)
 ├── MyHomeLib.Library/   # Book model, INPX parser, collection fingerprint (.NET)
-├── MyHomeLib.Web/       # ASP.NET Core: indexing, search, OPDS, /m, downloads
+└── MyHomeLib.Web/       # ASP.NET Core: indexing, search, OPDS, /m, downloads
+web/
 ├── MyHomeLib.Ui/        # Vue 3 + TypeScript + Vite SPA
 └── inpx-parser/         # npm package: browser-side INPX parser used by the SPA
+deploy/                  # docker-compose.yml, docker-compose.minimal.yml, .env.example
+clients/pocketbook/      # PocketBook app
+tunnel/                  # iroh tunnel: gate, relay, client
+tools/                   # Helper scripts
+docs/                    # GitHub Pages: standalone SPA and the Docker page
 ```
 
 ### Key files
 
 | File | Purpose |
 |------|---------|
-| `MyHomeLib.Library/InpReader.cs` | Parses `.inp` rows: `\x04` delimiter, UTF-8/CP1251, tolerant of malformed fields |
-| `MyHomeLib.Library/BookUid.cs` | Stable book identifier — INPX ids are not unique |
-| `MyHomeLib.Library/InpxSignature.cs` | Collection fingerprint that decides whether a reindex is needed |
-| `MyHomeLib.Web/Services/Search/LibraryIndexerService.cs` | Loads the INPX into Meilisearch at startup |
-| `MyHomeLib.Web/Services/Search/LibrarySearchService.cs` | The single query path behind the API, OPDS and `/m` |
-| `MyHomeLib.Web/LibraryCli.cs` | The `index` command: indexing without the web server |
-| `MyHomeLib.Web/Services/TorrServe/TorrServeThrottle.cs` | Caps and queues concurrent downloads |
-| `MyHomeLib.Web/Services/HttpRangeStream.cs` | Seekable `Stream` backed by HTTP Range — lets `ZipArchive` read a remote ZIP without downloading all of it |
-| `MyHomeLib.Web/Controllers/OpdsController.cs` | OPDS 1.2 catalog |
-| `MyHomeLib.Web/Views/Thin/` | The no-JavaScript `/m` pages |
-| `MyHomeLib.Ui/src/workers/searchIndex.worker.ts` | MiniSearch in a Web Worker (the SPA path) |
-| `Dockerfile` | Multi-stage build: .NET 10 SDK + Node.js → ASP.NET runtime, port 8080 |
-| `docker-compose.yml` | Starts TorrServe + Meilisearch + MyHomeLib |
+| `server/MyHomeLib.Library/InpReader.cs` | Parses `.inp` rows: `\x04` delimiter, UTF-8/CP1251, tolerant of malformed fields |
+| `server/MyHomeLib.Library/BookUid.cs` | Stable book identifier — INPX ids are not unique |
+| `server/MyHomeLib.Library/InpxSignature.cs` | Collection fingerprint that decides whether a reindex is needed |
+| `server/MyHomeLib.Web/Services/Search/LibraryIndexerService.cs` | Loads the INPX into Meilisearch at startup |
+| `server/MyHomeLib.Web/Services/Search/LibrarySearchService.cs` | The single query path behind the API, OPDS and `/m` |
+| `server/MyHomeLib.Web/LibraryCli.cs` | The `index` command: indexing without the web server |
+| `server/MyHomeLib.Web/Services/TorrServe/TorrServeThrottle.cs` | Caps and queues concurrent downloads |
+| `server/MyHomeLib.Web/Services/HttpRangeStream.cs` | Seekable `Stream` backed by HTTP Range — lets `ZipArchive` read a remote ZIP without downloading all of it |
+| `server/MyHomeLib.Web/Controllers/OpdsController.cs` | OPDS 1.2 catalog |
+| `server/MyHomeLib.Web/Views/Thin/` | The no-JavaScript `/m` pages |
+| `web/MyHomeLib.Ui/src/workers/searchIndex.worker.ts` | MiniSearch in a Web Worker (the SPA path) |
+| `server/Dockerfile` | Multi-stage build: .NET 10 SDK + Node.js → ASP.NET runtime, port 8080 |
+| `deploy/docker-compose.yml` | Starts TorrServe + Meilisearch + MyHomeLib |
 
 ---
 

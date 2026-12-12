@@ -31,6 +31,10 @@ public class LibraryController(
     [HttpPost("inpx")]
     public async Task<IActionResult> GetInpx(CancellationToken ct)
     {
+        // The SPA must list the same rows the server indexed, so an alternative INPX wins here too.
+        if (await LocalInpx.TryReadAsync(_config, logger, ct) is { } local)
+            return File(local.Data, "application/octet-stream", local.FileName);
+
         if (!TryGetMagnet(out var magnetUri, out var failure)) return failure;
 
         return await ExecuteAsync(ct, async () =>

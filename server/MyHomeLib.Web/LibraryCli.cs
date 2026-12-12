@@ -46,7 +46,7 @@ public static class LibraryCli
 
             configuration comes from the usual sources, for example
               Library__MagnetUri   the library to index
-              Library__InpxPath    a local .inpx, instead of fetching one
+              Library__InpxPath    an alternative .inpx, used instead of the torrent's
               Meili__Url           http://127.0.0.1:7700
             """);
     }

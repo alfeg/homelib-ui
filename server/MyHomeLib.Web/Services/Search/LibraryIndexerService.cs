@@ -125,7 +125,7 @@ public class LibraryIndexerService(
 
         for (var attempt = 1; ; attempt++)
         {
-            inpx = await AcquireInpxAsync(ct);
+            (inpx, var isLocal) = await AcquireInpxAsync(ct);
 
             state.Set(IndexPhase.Parsing, "Reading the collection");
             try
@@ -143,7 +143,7 @@ public class LibraryIndexerService(
             catch (InvalidDataException ex)
             {
                 // A local file is whatever it is; fetching it again will not change anything.
-                if (attempt >= InpxAcquireAttempts || !string.IsNullOrWhiteSpace(_config.InpxPath))
+                if (attempt >= InpxAcquireAttempts || isLocal)
                 {
                     // The INPX is only read to decide whether a rebuild is needed. If one was
                     // built earlier it is still perfectly good, and refusing to serve it would
@@ -275,17 +275,16 @@ public class LibraryIndexerService(
 
     // ── INPX acquisition ─────────────────────────────────────────────────────
 
-    private async Task<byte[]> AcquireInpxAsync(CancellationToken ct)
+    /// <summary>Returns the INPX bytes and whether they came from the local alternative file.</summary>
+    private async Task<(byte[] Data, bool IsLocal)> AcquireInpxAsync(CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(_config.InpxPath))
         {
             state.Set(IndexPhase.Downloading, $"Reading {Path.GetFileName(_config.InpxPath)}");
             logger.LogInformation("[Index] reading local INPX {Path}", _config.InpxPath);
 
-            if (!File.Exists(_config.InpxPath))
-                throw new FileNotFoundException($"Library:InpxPath points at a missing file: {_config.InpxPath}");
-
-            return await File.ReadAllBytesAsync(_config.InpxPath, ct);
+            if (await LocalInpx.TryReadAsync(_config, logger, ct) is { } local)
+                return (local.Data, true);
         }
 
         if (string.IsNullOrWhiteSpace(_config.MagnetUri))
@@ -301,7 +300,7 @@ public class LibraryIndexerService(
 
         var (data, fileName) = await downloads.GetInpxFileAsync(_config.MagnetUri, ct);
         logger.LogInformation("[Index] got {FileName} ({Mb} MB)", fileName, data.Length / 1024 / 1024);
-        return data;
+        return (data, false);
     }
 
     // ── Bulk load ────────────────────────────────────────────────────────────

@@ -26,8 +26,11 @@ services:
     depends_on: [torrserve, meilisearch]
     ports:
       - "5080:8080"
+    volumes:
+      - ${LIBRARY_INPX_DIR:-./inpx}:/inpx:ro
     environment:
       Library__MagnetUri: ${LIBRARY_MAGNET_URI:?set LIBRARY_MAGNET_URI}
+      Library__InpxPath: ${LIBRARY_INPX_FILE:+/inpx/${LIBRARY_INPX_FILE}}
       Torrent__TorrServeUrl: http://torrserve:8090
       Meili__Url: http://meilisearch:7700
 
