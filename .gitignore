@@ -369,13 +369,13 @@ FodyWeavers.xsd
 .idea
 /MyHomeLib.Files/cache/
 /dist
-/MyHomeLib.Ui/dist/
-/MyHomeLib.Web/wwwroot/assets/
+/web/MyHomeLib.Ui/dist/
+/server/MyHomeLib.Web/wwwroot/assets/
 .DS_Store
 /FlibustaCli/cache
 
 # Torrent engine runtime data (DHT cache, fast-resume, downloaded torrent files, metadata)
-/MyHomeLib.Web/cache/
+/server/MyHomeLib.Web/cache/
 *.fresume
 .books/
 
@@ -390,4 +390,4 @@ docker-compose.prod.yml
 .env
 
 # SPA build output copied here by the BuildClientUi target
-MyHomeLib.Web/wwwroot/
+/server/MyHomeLib.Web/wwwroot/

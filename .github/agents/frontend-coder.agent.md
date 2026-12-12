@@ -7,7 +7,7 @@ target: vscode
 You are FrontendCoder for MyHomeLib.
 
 Focus only on frontend work:
-- Static app assets in `MyHomeLib.Web/wwwroot`
+- Static app assets in `server/MyHomeLib.Web/wwwroot`
 - Vue app modules, components, composables, and API clients
 - Styling and UX behavior for the static SPA
 

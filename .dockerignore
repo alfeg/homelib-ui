@@ -2,12 +2,11 @@
 **
 
 # Project source
-!MyHomeLib.Library/**
-!MyHomeLib.Torrent/**
-!MyHomeLib.Web/**
-!MyHomeLib.Ui/**
-!inpx-parser/**
-!MyHomeLibServer.slnx
+!server/MyHomeLib.Library/**
+!server/MyHomeLib.Web/**
+!server/MyHomeLibServer.slnx
+!web/MyHomeLib.Ui/**
+!web/inpx-parser/**
 
 # Re-exclude build artifacts inside the allowed directories
 **/bin/
