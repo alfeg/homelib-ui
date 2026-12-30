@@ -153,11 +153,20 @@ public class MeiliClient(HttpClient http, IOptions<MeiliConfig> config, ILogger<
         return await ReadAsync<BookDocument>(resp, ct);
     }
 
-    /// <summary>Number of documents currently in the index.</summary>
+    /// <summary>
+    /// Number of documents currently in the index. An index that does not exist yet holds
+    /// none: on a first start this is asked before anything has created it.
+    /// </summary>
     public async Task<long> CountDocumentsAsync(string uid, CancellationToken ct = default)
     {
-        var stats = await GetAsync<MeiliIndexStats>($"/indexes/{uid}/stats", ct);
-        return stats.NumberOfDocuments;
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/indexes/{uid}/stats");
+        Authorize(request);
+
+        using var resp = await http.SendAsync(request, ct);
+        if (resp.StatusCode is HttpStatusCode.NotFound) return 0;
+
+        await EnsureSuccessAsync(resp, ct);
+        return (await ReadAsync<MeiliIndexStats>(resp, ct)).NumberOfDocuments;
     }
 
     public Task<MeiliSearchResponse> SearchAsync(string uid, MeiliSearchRequest request, CancellationToken ct = default) =>

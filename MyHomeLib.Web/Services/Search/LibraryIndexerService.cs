@@ -40,10 +40,15 @@ public class LibraryIndexerService(
     /// </summary>
     private const int DocumentSchemaVersion = 4;
 
-    /// <summary>Attempts allowed when the downloaded INPX turns out not to be readable.</summary>
+    /// <summary>Attempts allowed when the INPX cannot be fetched or turns out not to be readable.</summary>
     private const int InpxAcquireAttempts = 5;
 
     private static readonly TimeSpan InpxRetryDelay = TimeSpan.FromSeconds(5);
+
+    /// <summary>Pause before a failed startup pass is run again; doubles up to the maximum.</summary>
+    private static readonly TimeSpan PassRetryDelay = TimeSpan.FromSeconds(15);
+
+    private static readonly TimeSpan MaxPassRetryDelay = TimeSpan.FromMinutes(5);
 
     private static readonly MeiliIndexSettings BookIndexSettings = new()
     {
@@ -66,9 +71,32 @@ public class LibraryIndexerService(
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        var delay = PassRetryDelay;
+
         try
         {
-            await IndexAsync(ct);
+            while (true)
+            {
+                try
+                {
+                    await IndexAsync(ct);
+                    return;
+                }
+                // After a host reboot the containers start in any order (Docker's restart
+                // policy ignores depends_on), so a dependency being down is expected and
+                // passes by itself. Giving up would leave the library down until a restart.
+                catch (Exception ex) when (IsTransient(ex) && !ct.IsCancellationRequested)
+                {
+                    logger.LogError(ex, "[Index] startup indexing failed, next attempt in {Delay}", delay);
+
+                    // Not Fail(): the "not ready" pages only refresh themselves while indexing
+                    // is still under way, and here it is.
+                    state.Set(IndexPhase.Pending, $"{ex.Message} Next attempt in {delay.TotalSeconds:N0} s");
+                }
+
+                await Task.Delay(delay, ct);
+                delay = delay * 2 < MaxPassRetryDelay ? delay * 2 : MaxPassRetryDelay;
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -80,6 +108,13 @@ public class LibraryIndexerService(
             state.Fail(ex.Message);
         }
     }
+
+    /// <summary>
+    /// Failures of a dependency rather than of the configuration: refused or dropped
+    /// connections, error responses, and HttpClient timeouts (a cancellation nobody asked for).
+    /// </summary>
+    private static bool IsTransient(Exception ex) =>
+        ex is HttpRequestException or HttpIOException or OperationCanceledException;
 
     /// <summary>
     /// Runs one indexing pass. Public so the <c>index</c> command can drive it without a web
@@ -125,11 +160,11 @@ public class LibraryIndexerService(
 
         for (var attempt = 1; ; attempt++)
         {
-            inpx = await AcquireInpxAsync(ct);
-
-            state.Set(IndexPhase.Parsing, "Reading the collection");
             try
             {
+                inpx = await AcquireInpxAsync(ct);
+
+                state.Set(IndexPhase.Parsing, "Reading the collection");
                 using var metadataStream = new MemoryStream(inpx, writable: false);
                 metadata = InpxReader.ReadMetadata(metadataStream);
 
@@ -140,7 +175,7 @@ public class LibraryIndexerService(
                 fingerprint = InpxSignature.Compute(signatureStream, _config.IncludeDeleted);
                 break;
             }
-            catch (InvalidDataException ex)
+            catch (Exception ex) when ((ex is InvalidDataException || IsTransient(ex)) && !ct.IsCancellationRequested)
             {
                 // A local file is whatever it is; fetching it again will not change anything.
                 if (attempt >= InpxAcquireAttempts || !string.IsNullOrWhiteSpace(_config.InpxPath))
@@ -153,7 +188,7 @@ public class LibraryIndexerService(
                         && documentsHeld >= stored.Total)
                     {
                         logger.LogError(ex,
-                            "[Index] collection index unreadable after {Attempts} attempts — serving the " +
+                            "[Index] collection index unavailable after {Attempts} attempts — serving the " +
                             "existing index of {Total:N0} books built at {IndexedAt}",
                             attempt, stored.Total, stored.IndexedAt);
 
@@ -162,15 +197,18 @@ public class LibraryIndexerService(
                         return IndexOutcome.ServedExisting;
                     }
 
+                    // The source never answered; that is not a damaged collection, so say so.
+                    if (ex is not InvalidDataException) throw;
+
                     throw new InvalidDataException(
                         $"The collection index could not be read: {ex.Message} " +
                         "This usually means an incomplete download rather than a damaged collection.", ex);
                 }
 
-                logger.LogWarning("[Index] collection index unreadable on attempt {Attempt} ({Message}); fetching again",
+                logger.LogWarning("[Index] collection index unavailable on attempt {Attempt} ({Message}); fetching again",
                     attempt, ex.Message);
 
-                state.Set(IndexPhase.Downloading, "Collection index was incomplete — fetching it again");
+                state.Set(IndexPhase.Downloading, "Collection index is not available yet — fetching it again");
                 await Task.Delay(InpxRetryDelay, ct);
             }
         }
